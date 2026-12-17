@@ -17,6 +17,7 @@ public class CommonClassClient {
         registrar.registerOnConnectedToServer(CommonClassClient::onConnectedToServer, EventPriority.Highest);
         ClientBalmEventRegister.registerEvents();
         HealthyEffectClient.init(registrar);
+        FoodJournalClient.init(registrar);
         ModRenderers.clientInitialize(BalmClient.getRenderers());
         ModScreens.clientInitialize(BalmClient.getScreens());
         //ModItems.clientInitialize();

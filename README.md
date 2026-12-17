@@ -17,7 +17,7 @@ Simple food overhaul that grants some diverse benefits to eating a variety of fo
   - Robust: The effect is amplified by a tier
   - Hearty: Bonus Health restoration 
 
-- If you eat a food and it saturates you to at least 5 points, it will also reward you with the bonus
+- If you eat a food, and it saturates you to at least 5 points, it will also reward you with the bonus
 from the previous food you ate. Allowing you to stack bonuses.
 
 - There is one more bonus, if you possess all group bonuses (Strength, haste, swiftness) you 
