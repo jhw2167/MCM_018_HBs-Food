@@ -30,7 +30,7 @@ public class ModConfig {
     private static ModConfig INSTANCE;
 
     public static final int FOOD_GROUP_COUNT = 6;
-    public static final int DEF_EFFECT_LEVEL = 1;
+    public static final int DEF_EFFECT_LEVEL = 0;
     public static final int TICKS_PER_SECOND = 20;
     public static final float DEF_QUICK_FOOD_SPEED = 2.0f;
     public static final float DEF_SLOW_FOOD_SPEED = 0.5f;
@@ -62,6 +62,7 @@ public class ModConfig {
     private float hurtExhaustionMultiplierMax = DEF_HURT_EXHAUSTION_MULTIPLIER_MAX;
     private int minHungerPointsEligibleForHeal;
     private float healthRegenPerHunger;
+    private int minHealthPointsForFoodBenefits;
 
     public static ModConfig getInstance() {
         if (INSTANCE == null) INSTANCE = new ModConfig();
@@ -112,6 +113,10 @@ public class ModConfig {
         return hungerPoints >= minFoodPointForBonusEffect;
     }
 
+    public boolean hasHealthForFoodBenefits(float healthPoints) {
+        return healthPoints > minHealthPointsForFoodBenefits;
+    }
+
     public int getMinHealthyEffectLevelForBonusEffect() {
         return minHealthyEffectLevelForBonusEffect;
     }
@@ -143,7 +148,7 @@ public class ModConfig {
     // Applies lingering bonus to some foods
     public int getDuration(Item item) {
         int foodPoints = item.getFoodProperties().getNutrition();
-        int duration = foodPoints * bonusEffectDurationPerFoodPoint;
+        int duration = foodPoints * bonusEffectDurationPerFoodPoint * TICKS_PER_SECOND;
         if (isLingeringFood(item)) duration *= lingeringFoodBonusMultiplier;
         return duration;
     }
@@ -289,6 +294,7 @@ public class ModConfig {
         }
         minHungerPointsEligibleForHeal = Math.max(0, config.foodHealthInteractions.minHungerPointsEligibleForHeal);
         healthRegenPerHunger = Math.max(0f, config.foodHealthInteractions.healthRegenPerHunger);
+        minHealthPointsForFoodBenefits = config.foodHealthInteractions.minHealthPointsForFoodBenefits;
 
         LoggerProject.logInfo(CLASS_ID + "001", "Loaded food groups with sizes " + foodGroups.size()
             + ", " + quickFoods.size() + " quick food(s), " + slowFoods.size() + " slow food(s), "

@@ -171,6 +171,9 @@ public class FoodBenefitsConfig {
 
         @Comment("Hunger exhaustion multiplier reached near zero health, scaling linearly from 1 at full health. Must be at least 1")
         public float hurtExhaustionMultiplierMax = 2.0f;
+
+        @Comment("Players must be above this many health points (half hearts) when they finish eating to receive food bonus effects. Food health regen is not affected")
+        public int minHealthPointsForFoodBenefits = 16;
     }
 
     public static class FoodSaturationInteraction {

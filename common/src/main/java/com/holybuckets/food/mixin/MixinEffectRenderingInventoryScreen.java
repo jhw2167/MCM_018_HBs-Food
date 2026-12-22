@@ -41,10 +41,12 @@ public abstract class MixinEffectRenderingInventoryScreen<T extends AbstractCont
     }
 
     @Inject(method = "getEffectName", at = @At("RETURN"), cancellable = true)
-    private void hbs_food$goldHealthyName(MobEffectInstance effect, CallbackInfoReturnable<Component> cir) {
-        if (HealthyEffectClient.isHealthyBonusLevel(effect)) {
-            cir.setReturnValue(cir.getReturnValue().copy().withStyle(ChatFormatting.GOLD));
-        }
+    private void hbs_food$formatHealthyName(MobEffectInstance effect, CallbackInfoReturnable<Component> cir) {
+        if (effect.getEffect() != ModEffects.HEALTHY.get()) return;
+        MutableComponent name = cir.getReturnValue().copy();
+        if (effect.getAmplifier() == 0) name.append(" ").append(Component.translatable("enchantment.level.1"));
+        if (HealthyEffectClient.isHealthyBonusLevel(effect)) name.withStyle(ChatFormatting.GOLD);
+        cir.setReturnValue(name);
     }
 
     @Inject(method = "renderEffects", at = @At("TAIL"))
@@ -75,9 +77,7 @@ public abstract class MixinEffectRenderingInventoryScreen<T extends AbstractCont
     private void hbs_food$renderTooltip(GuiGraphics graphics, MobEffectInstance healthy, int mouseX, int mouseY) {
         List<Component> lines = new ArrayList<>();
         MutableComponent name = Component.translatable(healthy.getDescriptionId());
-        if (healthy.getAmplifier() > 0) {
-            name.append(" ").append(Component.translatable("enchantment.level." + (healthy.getAmplifier() + 1)));
-        }
+        name.append(" ").append(Component.translatable("enchantment.level." + (healthy.getAmplifier() + 1)));
         name.append(" (").append(MobEffectUtil.formatDuration(healthy, 1.0f)).append(")");
         if (HealthyEffectClient.isHealthyBonusLevel(healthy)) name.withStyle(ChatFormatting.GOLD);
         lines.add(name);

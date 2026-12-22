@@ -15,6 +15,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffectUtil;
 import net.minecraft.world.entity.player.Player;
 
 import java.util.ArrayList;
@@ -78,11 +79,11 @@ public class HealthyEffectClient {
         List<Component> lines = new ArrayList<>();
         lines.add(Component.translatable("effect.hbs_food.healthy.desc").withStyle(ChatFormatting.GRAY));
         for (GrantedEffect granted : GRANTED) {
-            if (!player.hasEffect(granted.effect())) continue;
-            MutableComponent line = Component.literal(" - ").append(Component.translatable(granted.effect().getDescriptionId()));
-            if (granted.amplifier() > 0) {
-                line.append(" ").append(Component.translatable("enchantment.level." + (granted.amplifier() + 1)));
-            }
+            MobEffectInstance active = player.getEffect(granted.effect());
+            if (active == null) continue;
+            MutableComponent line = Component.literal(" - ").append(Component.translatable(granted.effect().getDescriptionId()))
+                .append(" ").append(Component.translatable("enchantment.level." + (granted.amplifier() + 1)))
+                .append(" (").append(MobEffectUtil.formatDuration(active, 1.0f)).append(")");
             lines.add(line.withStyle(ChatFormatting.BLUE));
         }
         return lines;

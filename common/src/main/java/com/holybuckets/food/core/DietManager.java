@@ -73,65 +73,58 @@ public class DietManager {
 
         addRegenBudget(player, item);
         if(!CONFIG.isEligibleForBonusEffect(stack.getItem())) return;
+        if(!CONFIG.hasHealthForFoodBenefits(player.getHealth())) return;
+
+        int duration = CONFIG.getDuration(item);
+        if (duration <= 0) return;
 
         DietStats stats = getDietStats(player);
-        Map<BonusEffect, MobEffectInstance> foodEffects = applyFoodGroupBonuses(player, item);
-        Map<BonusEffect, MobEffectInstance> allEffects = applySaturationBonus(player, item,
-            stats.previousFoodEffects, foodEffects);
+        List<BonusEffect> foodBonuses = getFoodBonuses(item);
+        BonusEffect previousBonus = getPreviousBonus(stats.previousFoodEffects, foodBonuses);
+        stats.previousFoodEffects = foodBonuses;
 
-        stats.previousFoodEffects = foodEffects.keySet().stream().toList();
-        grantHealthyBonusEffect(player, allEffects);
-        sendHealthStatusToClient(player, allEffects.values());
-    }
-
-    private static Map<BonusEffect, MobEffectInstance> applyFoodGroupBonuses(ServerPlayer player, Item item)
-    {
-        List<BonusEffect> bonusEffects = CONFIG.getBonusEffects(item);
-        if (bonusEffects.isEmpty()) return Map.of();
-
-        int duration = CONFIG.getDuration(item);
-        if (duration <= 0) return Map.of();
-
-        int levelIncrease = CONFIG.getRobustLevelIncrease(item);
-        Map<BonusEffect, MobEffectInstance> applied = new HashMap<>();
-        for (BonusEffect bonus : bonusEffects) {
-            BonusEffect boosted = bonus.withLevelIncrease(levelIncrease);
-            applied.put(boosted, applyBonus(player, boosted, duration));
+        Map<MobEffect, MobEffectInstance> granted = new LinkedHashMap<>();
+        for (BonusEffect bonus : foodBonuses) {
+            granted.put(bonus.effect, applyBonus(player, bonus, duration));
         }
-        return applied;
+        if (previousBonus != null) {
+            granted.put(previousBonus.effect, applyBonus(player, previousBonus, duration));
+        }
+        if (granted.isEmpty()) return;
+
+        grantHealthyEffect(player, stats, granted);
+        sendHealthStatusToClient(player, granted.values());
     }
 
-    //Saturation re-grants one random effect from the previous food */
-    private static Map<BonusEffect, MobEffectInstance> applySaturationBonus(ServerPlayer player, Item item, List<BonusEffect> previousEffects,
-                                                                            Map<BonusEffect, MobEffectInstance> currentEffects)
+    private static List<BonusEffect> getFoodBonuses(Item item)
     {
-        if (previousEffects.isEmpty()) return currentEffects;
-        int duration = CONFIG.getDuration(item);
+        int levelIncrease = CONFIG.getRobustLevelIncrease(item);
+        List<BonusEffect> bonuses = new ArrayList<>();
+        for (BonusEffect bonus : CONFIG.getBonusEffects(item)) {
+            bonuses.add(bonus.withLevelIncrease(levelIncrease));
+        }
+        return bonuses;
+    }
 
-        BonusEffect bonus = previousEffects.stream()
-            .filter(b -> !currentEffects.containsKey(b))
-            .findFirst().orElse(null);
-        if (bonus == null) return currentEffects;
-
-        Map<BonusEffect, MobEffectInstance> newMap = new HashMap<>(currentEffects);
-        newMap.put(bonus, applyBonus(player, bonus, duration));
-        return newMap;
+    private static BonusEffect getPreviousBonus(List<BonusEffect> previousBonuses, List<BonusEffect> currentBonuses)
+    {
+        for (BonusEffect previous : previousBonuses) {
+            if (currentBonuses.stream().noneMatch(b -> b.effect == previous.effect)) return previous;
+        }
+        return null;
     }
 
     //check if the player has the effect and take the max duration
     private static MobEffectInstance applyBonus(ServerPlayer player, BonusEffect bonus, int duration) {
         MobEffectInstance intendToApply = bonus.create(duration);
         MobEffectInstance active = player.getEffect(bonus.effect);
-        if(active == null ) {
-            player.addEffect(intendToApply);
-            return intendToApply;
-        } else if(active.getAmplifier() <= intendToApply.getAmplifier()) {
-            if(active.getDuration() <= intendToApply.getDuration())
-                player.addEffect(intendToApply);
-            return intendToApply;
-        } else {
-            return intendToApply;
+        if (active != null) {
+            boolean stronger = active.getAmplifier() > bonus.effectLevel;
+            boolean longer = active.getAmplifier() == bonus.effectLevel && active.getDuration() > duration;
+            if (stronger || longer) return active.showIcon() ? intendToApply : active;
         }
+        player.addEffect(intendToApply);
+        return intendToApply;
     }
 
 
@@ -145,26 +138,42 @@ public class DietManager {
      *
      * If the player has the minimum level of Healthy, they are granted an additional bonus for being Healthy.
      */
-    private static void grantHealthyBonusEffect(ServerPlayer player, Map<BonusEffect, MobEffectInstance> granted)
+    private static void grantHealthyEffect(ServerPlayer player, DietStats stats, Map<MobEffect, MobEffectInstance> granted)
     {
-        if(granted.isEmpty()) return;
-        int healthyDuration = Integer.MAX_VALUE;
-        int healthyLevel = 0;
-        for (BonusEffect effect : granted.keySet()) {
-            MobEffectInstance instance = granted.get(effect);
-            if(instance.getDuration()<healthyDuration) healthyDuration = instance.getDuration();
-            healthyLevel+= effect.effectLevel;
+        int longestDuration = 0;
+        int shortestDuration = Integer.MAX_VALUE;
+        for (MobEffectInstance instance : granted.values()) {
+            longestDuration = Math.max(longestDuration, instance.getDuration());
+            shortestDuration = Math.min(shortestDuration, instance.getDuration());
         }
 
-        int minLevel = CONFIG.getMinHealthyEffectLevelForBonusEffect();
-        if(healthyLevel<minLevel) return;
+        stats.healthyEffects = List.copyOf(granted.keySet());
+        setHealthyLevel(player, stats, granted.size(), longestDuration);
 
-        MobEffect healthyEffect = ModEffects.HEALTHY.get();
-        player.removeEffect(healthyEffect);
         BonusEffect bonus = CONFIG.getHealthyBonusEffect();
-        MobEffectInstance healthyEffectInstance = bonus.create(healthyDuration, true);
-        player.addEffect(healthyEffectInstance);
-        granted.put(bonus, healthyEffectInstance);
+        if (bonus == null || stats.healthyLevel < CONFIG.getMinHealthyEffectLevelForBonusEffect()) return;
+        granted.put(bonus.effect, applyBonus(player, bonus, shortestDuration));
+    }
+
+    private static void setHealthyLevel(ServerPlayer player, DietStats stats, int level, int duration)
+    {
+        MobEffect healthy = ModEffects.HEALTHY.get();
+        stats.healthyLevel = level;
+        player.removeEffect(healthy);
+        if (level <= 0) return;
+        player.addEffect(new MobEffectInstance(healthy, duration, level - 1, false, false, true));
+    }
+
+    private static void refreshHealthyLevel(ServerPlayer player, DietStats stats)
+    {
+        if (stats.healthyLevel <= 0) return;
+        MobEffectInstance healthy = player.getEffect(ModEffects.HEALTHY.get());
+        if (healthy == null) {
+            stats.healthyLevel = 0;
+            return;
+        }
+        int level = (int) stats.healthyEffects.stream().filter(player::hasEffect).count();
+        if (level != stats.healthyLevel) setHealthyLevel(player, stats, level, healthy.getDuration());
     }
 
     private static void sendHealthStatusToClient(ServerPlayer player, Collection<MobEffectInstance> allEffects)
@@ -270,6 +279,7 @@ public class DietManager {
         for (ServerPlayer player : HBUtil.PlayerUtil.getAllPlayers()) {
             DietStats stats = getDietStats(player);
             handleFoodExhaustion(player, stats);
+            refreshHealthyLevel(player, stats);
         }
 
     }
@@ -279,6 +289,8 @@ public class DietManager {
     public static class DietStats {
         float regenBudget;
         List<BonusEffect> previousFoodEffects = new ArrayList<>();
+        List<MobEffect> healthyEffects = List.of();
+        int healthyLevel;
         Player p;
         public DietStats(Player player) {
             this.regenBudget = 0f;
